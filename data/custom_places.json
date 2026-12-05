@@ -1,0 +1,34 @@
+[
+  {
+    "name": "Koh Rong",
+    "region": "Sihanoukville",
+    "cc": "KH",
+    "lat": 10.6705,
+    "lon": 103.2985,
+    "aliases": ["Kaoh Rong", "Koh Rong Island", "Koh Touch"]
+  },
+  {
+    "name": "Tikal",
+    "region": "Petén",
+    "cc": "GT",
+    "lat": 17.2221,
+    "lon": -89.6237,
+    "aliases": ["Tikal National Park", "Parque Nacional Tikal"]
+  },
+  {
+    "name": "Mirabello Sannitico",
+    "region": "Campobasso, Molise",
+    "cc": "IT",
+    "lat": 41.5167,
+    "lon": 14.6667,
+    "aliases": ["Mirabello"]
+  },
+  {
+    "name": "Chambok",
+    "region": "Kampong Speu",
+    "cc": "KH",
+    "lat": 11.3811,
+    "lon": 104.1144,
+    "aliases": ["Chambok Ecotourism", "Chambok Community Based Ecotourism", "Chambok Waterfall", "Chambok CBET"]
+  }
+]

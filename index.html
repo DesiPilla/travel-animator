@@ -1,0 +1,102 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <title>Travel Animator</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <link rel="icon" type="image/svg+xml" href="favicon.svg" />
+  <link rel="stylesheet" href="css/style.css" />
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "./vendor/three/three.module.js",
+        "three/addons/": "./vendor/three/addons/"
+      }
+    }
+  </script>
+</head>
+<body>
+  <aside id="panel">
+    <header>
+      <h1>Travel Animator</h1>
+      <input id="tripName" class="trip-name" placeholder="Trip name (used as the file name)" />
+    </header>
+
+    <section id="stops"></section>
+    <button id="addStop" class="ghost wide">+ Add destination</button>
+
+    <section class="settings">
+      <label>Format
+        <select id="format">
+          <option value="768x768">Square 768 (like the original)</option>
+          <option value="1080x1080">Square 1080</option>
+          <option value="1080x1920">Vertical 1080×1920 (Reels / Stories)</option>
+          <option value="1920x1080">Landscape 1920×1080</option>
+        </select>
+      </label>
+      <label>View
+        <select id="view">
+          <option value="globe">Globe</option>
+          <option value="map">Flat map</option>
+        </select>
+      </label>
+      <label title="Look of the flat map">Map style
+        <select id="mapStyle"></select>
+      </label>
+      <label title="Seconds the video stays on each destination (at 1x). Override per stop with ⏱.">Default stop time (s)
+        <input id="defaultHover" type="number" min="0" max="30" step="0.1" value="1.3" />
+      </label>
+      <label title="Seconds each photo stays on screen (at 1x). A stop with photos is held long enough to show them all.">Photo time (s)
+        <input id="photoTime" type="number" min="0.3" max="30" step="0.1" value="2" />
+      </label>
+      <label>Distance units
+        <select id="units">
+          <option value="mi" selected>Miles</option>
+          <option value="km">Kilometers</option>
+        </select>
+      </label>
+      <label class="check" title="Include the first stop's country in the visited-countries flags and counter">
+        <input id="countHome" type="checkbox" /> Count starting country
+      </label>
+    </section>
+
+    <section class="actions">
+      <button id="generate" class="primary wide" disabled>Generate video</button>
+      <div id="progressWrap" hidden>
+        <div class="progress"><div id="progressBar"></div></div>
+        <button id="cancel" class="ghost small">Cancel</button>
+      </div>
+      <p id="status" class="status"></p>
+      <div class="row">
+        <button id="saveTrip" class="ghost small">Save trip…</button>
+        <button id="loadTrip" class="ghost small">Load trip…</button>
+        <button id="clearTrip" class="ghost small">New trip</button>
+        <input id="loadFile" type="file" accept=".json,application/json" hidden />
+      </div>
+    </section>
+  </aside>
+
+  <main id="stage">
+    <div id="canvasWrap"><canvas id="out"></canvas>
+      <div id="emptyMsg">Add at least two destinations to see your route.</div>
+    </div>
+    <div class="transport">
+      <button id="play" class="ghost" title="Play / pause (space)">▶</button>
+      <input id="scrub" type="range" min="0" max="1000" value="0" />
+      <span id="time">0.0 / 0.0 s</span>
+      <div class="speed" title="Playback speed, also applied to the exported video">
+        <span>Speed</span>
+        <div id="speedBtns" class="seg">
+          <button data-speed="1">1×</button>
+          <button data-speed="1.25">1.25×</button>
+          <button data-speed="1.5">1.5×</button>
+          <button data-speed="custom">Custom</button>
+        </div>
+        <input id="speedCustom" type="number" min="0.1" max="10" step="0.05" placeholder="e.g. 2" hidden />
+      </div>
+    </div>
+  </main>
+
+  <script type="module" src="js/app.js"></script>
+</body>
+</html>
