@@ -769,9 +769,12 @@ export class TripAnimator {
 
   _setMapCamera({ x, y, vh }) {
     const vw = vh * (this.width / this.height);
-    // keep the view inside the map vertically (beyond ±85° there is no map)
-    const cy = vh < 1 ? clamp(y, -0.5 + vh / 2, 0.5 - vh / 2) : 0;
     const cam = this.ortho;
+    // Keep what's on screen inside the map vertically (beyond ±85° there is no map). A stop
+    // with photos shifts the view (setViewOffset), so clamp the visible centre, not the camera.
+    const off = cam.view?.enabled ? (cam.view.offsetY / this.height) * vh : 0;
+    const vc = vh < 1 ? clamp(y - off, -0.5 + vh / 2, 0.5 - vh / 2) : 0;
+    const cy = vc + off;
     cam.left = -vw / 2;
     cam.right = vw / 2;
     cam.top = vh / 2;
