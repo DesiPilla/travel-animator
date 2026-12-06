@@ -38,5 +38,101 @@
     "lat": 34.2960,
     "lon": 132.3198,
     "aliases": ["Itsukushima", "Miyajima Island", "Itsukushima Shrine", "宮島", "厳島"]
+  },
+  {
+    "name": "Masai Mara",
+    "region": "Narok",
+    "cc": "KE",
+    "lat": -1.4900,
+    "lon": 35.1439,
+    "aliases": ["Maasai Mara", "Masai Mara National Reserve", "Maasai Mara National Reserve", "Mara"]
+  },
+  {
+    "name": "Lake Nakuru",
+    "region": "Nakuru",
+    "cc": "KE",
+    "lat": -0.3667,
+    "lon": 36.0833,
+    "aliases": ["Lake Nakuru National Park", "Nakuru National Park"]
+  },
+  {
+    "name": "Amboseli",
+    "region": "Kajiado",
+    "cc": "KE",
+    "lat": -2.6527,
+    "lon": 37.2606,
+    "aliases": ["Amboseli National Park"]
+  },
+  {
+    "name": "Serengeti",
+    "region": "Mara",
+    "cc": "TZ",
+    "lat": -2.3333,
+    "lon": 34.8333,
+    "aliases": ["Serengeti National Park"]
+  },
+  {
+    "name": "Stone Town",
+    "region": "Zanzibar",
+    "cc": "TZ",
+    "lat": -6.1622,
+    "lon": 39.1921,
+    "aliases": ["Zanzibar Stone Town", "Mji Mkongwe", "Zanzibar Town"]
+  },
+  {
+    "name": "Song Kul",
+    "region": "Naryn",
+    "cc": "KG",
+    "lat": 41.8333,
+    "lon": 75.1333,
+    "aliases": ["Sung Kul", "Son Kul", "Son-Kul", "Song-Kol", "Song Kol", "Songköl", "Сон-Куль"]
+  },
+  {
+    "name": "Tamga",
+    "region": "Issyk-Kul",
+    "cc": "KG",
+    "lat": 42.1578,
+    "lon": 77.5508,
+    "aliases": ["Tamga Village", "Тамга"]
+  },
+  {
+    "name": "Saty Village",
+    "region": "Almaty Region",
+    "cc": "KZ",
+    "lat": 43.0560,
+    "lon": 78.4110,
+    "aliases": ["Saty", "Саты"]
+  },
+  {
+    "name": "Charyn Canyon",
+    "region": "Almaty Region",
+    "cc": "KZ",
+    "lat": 43.3528,
+    "lon": 79.0786,
+    "aliases": ["Charyn", "Sharyn Canyon", "Valley of Castles", "Чарынский каньон"]
+  },
+  {
+    "name": "Ghazza Village",
+    "region": "Panjakent, Sughd",
+    "cc": "TJ",
+    "lat": 39.2500,
+    "lon": 68.0500,
+    "aliases": ["Ghazza", "Gazza"]
+  },
+  {
+    "name": "Chinguetti",
+    "region": "Adrar",
+    "cc": "MR",
+    "lat": 20.4635,
+    "lon": -12.3633,
+    "aliases": ["Chinguitt", "Chinguetti Old Town", "Shinqit", "شنقيط"]
+  },
+  {
+    "name": "Choum",
+    "region": "Adrar",
+    "cc": "MR",
+    "lat": 21.3000,
+    "lon": -12.9667,
+    "aliases": ["Choum Village", "Shoum"]
   }
 ]
