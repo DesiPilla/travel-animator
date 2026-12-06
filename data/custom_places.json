@@ -30,5 +30,13 @@
     "lat": 11.3811,
     "lon": 104.1144,
     "aliases": ["Chambok Ecotourism", "Chambok Community Based Ecotourism", "Chambok Waterfall", "Chambok CBET"]
+  },
+  {
+    "name": "Miyajima",
+    "region": "Hatsukaichi, Hiroshima",
+    "cc": "JP",
+    "lat": 34.2960,
+    "lon": 132.3198,
+    "aliases": ["Itsukushima", "Miyajima Island", "Itsukushima Shrine", "宮島", "厳島"]
   }
 ]

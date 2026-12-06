@@ -37,9 +37,12 @@ Use **Chrome or Edge**. Safari can preview, but MP4 export relies on WebCodecs.
 8. Choose a format (square 768/1080, vertical 1080×1920, landscape 1080p),
    then click **Generate video**. The MP4 downloads when it finishes, usually within seconds.
 
-The video shows a rolling odometer per transport mode (top-left) and the flags of newly visited
+The video shows a rolling odometer per transport mode (bottom-left, two rows high; a third mode starts a second column) and the flags of newly visited
 countries grouped by continent (bottom). Layovers don't count as visits, and neither does the
 starting country unless **Count starting country** is ticked.
+At the end, as the camera pulls back to show the whole trip, the flag strip, odometers and total
+distance glide to the centre and grow, arriving with the camera as a closing summary. If the enlarged
+flag strip is too wide for the video, it wraps onto extra lines.
 
 Trips are autosaved in the browser. **Save trip… / Load trip…** export and import them as JSON.
 

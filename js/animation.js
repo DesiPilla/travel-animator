@@ -36,6 +36,17 @@ const TILE_ROWS = 2;
 const PHOTO_EARLY = 0.35; // seconds before arrival that the first photo starts to appear
 const PHOTO_SCALE = 0.82; // photo size relative to the space available beside/below the location
 const INTRO_SHIFT = 0.9; // the first stop eases into its off-centre framing over this long
+// Overlay sizes relative to the original design (1 = original size).
+const LABEL_K = 1.5; // location name labels
+const ODO_K = 1.9; // per-mode odometers
+const STRIP_K = 1.55; // country flag strip
+// Closing summary: while the outro camera pulls back, the flag strip, odometers and total glide
+// to the centre and grow over a dimming map, arriving together with the camera.
+const ODO_ROWS = 2; // odometers stack at most this many high; further modes start a new column
+const SUMMARY_STRIP_SCALE = 2.0; // flag strip size in the summary (relative to its in-video size)
+const SUMMARY_ODO_SCALE = 1.1; // odometer size in the summary (relative to its in-video size)
+const SUMMARY_HOLD = 2.8; // time the finished summary stays on screen
+const SUMMARY_DIM = 0.45; // opacity of the dark scrim behind the summary
 
 // ------------------------------------------------------------------ helpers
 const clamp = (x, a, b) => Math.min(b, Math.max(a, x));
@@ -482,7 +493,8 @@ export class TripAnimator {
       segs.push({ type: 'hold', t0: t, t1: (t += stops[J.to].hover), stop: J.to });
     });
     const outroMove = 3.0;
-    const outro = { type: 'outro', t0: t, t1: (t += outroMove + 2.0), move: outroMove };
+    // camera pulls back while the summary glides in, then the summary holds
+    const outro = { type: 'outro', t0: t, t1: (t += outroMove + SUMMARY_HOLD), move: outroMove };
     segs.push(outro);
 
     // Outro framing: centroid of all stops + a distance that fits them on screen.
@@ -959,64 +971,182 @@ export class TripAnimator {
       this._drawBigLabel(p, P.stops[i], a);
     }
 
-    const odo = this._drawOdometers(t);
-    const strip = this._drawFlagStrip(t);
     this._drawPhotos(t);
 
-    // Outro: small labels for every real stop + total distance
-    if (t > outroT + 0.6) {
-      const a = clamp((t - outroT - 0.6) / 0.5, 0, 1);
-      const totalY = this.height * 0.78;
-      // reserve space for the total pill so labels never cover it
-      const rects = [{ x: this.width / 2 - 110 * S, y: totalY - 22 * S, w: 220 * S, h: 44 * S }];
-      if (strip) rects.push(strip);
-      if (odo) rects.push(odo);
-      const shown = new Set();
-      for (let i = n - 1; i >= 0; i--) {
-        if (P.stops[i].pass) continue;
-        if (shown.has(P.stops[i].title)) continue; // same label used for several stops: show once
-        shown.add(P.stops[i].title);
-        const v = this._stopPos(P.stops[i]);
-        if (!this._visible(v)) continue;
-        this._drawSmallLabel(this._project(v), P.stops[i], a, rects);
-      }
-      const ta = clamp((t - outroT - 1.0) / 0.5, 0, 1);
-      this._drawPill(`${P.trackers.reduce((x, tr) => x + tr.units, 0).toLocaleString('en-US')} ${this.unit.label} total`, this.width / 2, totalY, 700, 18 * S, ta, 0.35);
+    const odoL = this._odoLayout(t);
+    const stripL = this._stripLayout(t);
+    const totalText = `${P.trackers.reduce((x, tr) => x + tr.units, 0).toLocaleString('en-US')} ${this.unit.label} total`;
+    const sum = this._summaryLayout(t, odoL, stripL);
+
+    // Closing summary: dim the map so the centred panels read clearly
+    if (sum) {
+      ctx.save();
+      ctx.fillStyle = `rgba(0,0,0,${SUMMARY_DIM * sum.u})`;
+      ctx.fillRect(0, 0, this.width, this.height);
+      ctx.restore();
+    }
+
+    if (odoL) odoL.center = sum ? sum.u : 0;
+    if (odoL) this._withSummaryMove(odoL.rect, sum && sum.odo, () => this._drawOdometers(t, odoL));
+    if (stripL) this._drawFlagStrip(t, stripL, sum && sum.strip);
+
+    if (t > outroT) {
+      const ta = clamp((t - outroT) / 0.6, 0, 1);
+      const p = sum ? sum.pill : { x: this.width / 2, y: this.height * 0.78, size: 18 * S, u: 0 };
+      this._drawPill(totalText, p.x, p.y, 700, p.size, ta, lerp(0.35, 0.62, p.u));
     }
   }
 
-  /** Rolling-digit odometers (bottom-left), one per transport mode, counting up live.
-   *  Anchored to the bottom: a newly used mode slides in at the bottom and pushes the rest up. */
-  _drawOdometers(t) {
+  /**
+   * Where everything goes in the closing summary, or null before it starts. The flag strip
+   * (wrapped onto several lines if it gets too wide), odometers and total are stacked in the
+   * middle of the frame. u is the 0→1 glide progress.
+   */
+  _summaryLayout(t, odoL, stripL) {
     const P = this.plan;
+    // same timing and easing as the outro camera move, so both arrive together
+    const u = easeInOut(clamp((t - P.outro.t0) / P.outro.move, 0, 1));
+    if (u <= 0 || (!odoL && !stripL)) return null;
+    const W = this.width;
+    const H = this.height;
     const S = this.S;
+    const gap = 26 * S;
+    const pillSize = 40 * S;
+    const pillH = pillSize + 12 * S;
+    const maxW = W * 0.92;
+
+    const ro = odoL && odoL.rect;
+    let so = ro ? Math.min(SUMMARY_ODO_SCALE, (W * 0.8) / ro.w) : 0;
+    const blocks = (stripL ? 1 : 0) + (ro ? 1 : 0) + 1;
+    const fixed = pillH + gap * (blocks - 1);
+    // Flag strip: the biggest size (up to SUMMARY_STRIP_SCALE) whose wrapped layout still fits
+    // the height left over; bigger sizes need more lines, so this also keeps the line count low.
+    let ks = 0;
+    let wrap = null;
+    if (stripL) {
+      const roomS = H * 0.86 - fixed - (ro ? ro.h * so : 0);
+      for (let cand = SUMMARY_STRIP_SCALE; ; cand *= 0.92) {
+        ks = cand;
+        wrap = this._stripWrap(stripL, maxW / ks);
+        if (wrap.w * ks > maxW) ks = maxW / wrap.w; // a single group still too wide: shrink
+        if (wrap.h * ks <= roomS || cand < 0.5) break;
+      }
+    }
+    const scaled = (wrap ? wrap.h * ks : 0) + (ro ? ro.h * so : 0);
+    const room = H * 0.86 - fixed;
+    if (scaled > room) { ks *= room / scaled; so *= room / scaled; }
+    const totalH = fixed + (wrap ? wrap.h * ks : 0) + (ro ? ro.h * so : 0);
+
+    let y = (H - totalH) / 2;
+    const out = { u };
+    if (wrap) {
+      out.strip = { x: (W - wrap.w * ks) / 2, y, s: ks, wrap, u };
+      y += wrap.h * ks + gap;
+    }
+    if (ro) {
+      out.odo = { x: (W - ro.w * so) / 2, y, s: so, u };
+      y += ro.h * so + gap;
+    }
+    // The total rides just under the odometers as they glide, so it never crosses them.
+    const size = lerp(18 * S, pillSize, u);
+    const h = size + 12 * S;
+    let py = y + pillH / 2;
+    if (ro) {
+      const o = out.odo;
+      const bottom = lerp(ro.y, o.y, u) + ro.h * lerp(1, o.s, u);
+      py = bottom + lerp(10 * S, gap, u) + h / 2;
+    }
+    out.pill = { x: W / 2, y: py, size, u };
+    return out;
+  }
+
+  /** Run draw() with the context moved/scaled so `rect` glides towards target (x, y, s) by target.u. */
+  _withSummaryMove(rect, target, draw) {
+    if (!target || target.u <= 0) { draw(); return; }
     const ctx = this.ctx;
-    const cellW = 14 * S;
-    const cellH = 23 * S;
-    const pad = 8 * S;
-    const rowH = cellH + pad * 2 - 4 * S;
-    const gap = 6 * S;
+    const s = lerp(1, target.s, target.u);
+    ctx.save();
+    ctx.translate(lerp(rect.x, target.x, target.u), lerp(rect.y, target.y, target.u));
+    ctx.scale(s, s);
+    ctx.translate(-rect.x, -rect.y);
+    draw();
+    ctx.restore();
+  }
+
+  /**
+   * Rolling-digit odometers (bottom-left), one per transport mode, counting up live.
+   * At most ODO_ROWS rows: modes fill a column bottom-up (a newly used mode slides in at the
+   * bottom and pushes the one above it up), then the next mode starts a new column to the right.
+   * If all the columns would not fit across the video, the whole grid is scaled down.
+   */
+  _odoLayout(t) {
+    const P = this.plan;
+    if (!P.trackers.length) return null;
+    const ctx = this.ctx;
+    const dims = (S) => {
+      ctx.save();
+      ctx.font = `600 ${14 * S}px ${FONT}`;
+      const unitW = ctx.measureText(this.unit.label).width;
+      ctx.restore();
+      const d = {
+        S, unitW, cellW: 14 * S, cellH: 23 * S, pad: 8 * S, gap: 6 * S, colGap: 8 * S, iconW: 22 * S, margin: 14 * S,
+      };
+      d.rowH = d.cellH + d.pad * 2 - 4 * S;
+      d.rowW = (tr) => d.pad + d.iconW + 6 * S + tr.digits * d.cellW + 6 * S + d.unitW + d.pad;
+      d.colW = [];
+      P.trackers.forEach((tr, i) => {
+        const c = Math.floor(i / ODO_ROWS);
+        d.colW[c] = Math.max(d.colW[c] || 0, d.rowW(tr));
+      });
+      d.allW = d.colW.reduce((a, w) => a + w, 0) + d.colGap * (d.colW.length - 1);
+      return d;
+    };
+    let D = dims(this.S * ODO_K);
+    const avail = this.width - 2 * D.margin;
+    if (D.allW > avail) D = dims(D.S * (avail / D.allW));
+    const { S, rowH, gap, colGap, margin } = D;
+
     const visible = P.trackers
-      .map((tr) => ({ tr, k: easeOut(clamp((t - tr.firstT) / 0.45, 0, 1)) }))
+      .map((tr, i) => ({ tr, col: Math.floor(i / ODO_ROWS), k: easeOut(clamp((t - tr.firstT) / 0.45, 0, 1)) }))
       .filter((x) => x.k > 0);
     if (!visible.length) return null;
-    const stackH = visible.reduce((h, x, i) => h + rowH * x.k + (i ? gap * x.k : 0), 0);
-    const top = this.height - 14 * S - stackH;
-    let y = top;
-    let maxW = 0;
-    for (const { tr, k } of visible) {
+    const bottom = this.height - margin;
+    const cols = [];
+    for (const it of visible) (cols[it.col] ||= []).push(it);
+    let cx = margin;
+    let top = bottom;
+    let right = margin;
+    cols.forEach((items, c) => {
+      const colH = items.reduce((h, x, i) => h + rowH * x.k + (i ? gap * x.k : 0), 0);
+      let y = bottom - colH;
+      top = Math.min(top, y);
+      for (const it of items) {
+        it.y = y;
+        it.x = cx;
+        it.w = D.rowW(it.tr);
+        it.colW = D.colW[c];
+        y += (rowH + gap) * it.k;
+      }
+      right = cx + D.colW[c];
+      cx += D.colW[c] + colGap;
+    });
+    return { ...D, visible, rect: { x: margin, y: top, w: right - margin, h: bottom - top } };
+  }
+
+  _drawOdometers(t, L) {
+    const S = L.S;
+    const ctx = this.ctx;
+    const { cellW, cellH, pad, rowH, iconW } = L;
+    for (const { tr, k, x: x0, y, w, colW, col } of L.visible) {
       let v = 0;
       for (const leg of tr.legs) v += leg.units * this._legProgress(leg, t);
       if (Math.abs(v - Math.round(v)) < 1e-6) v = Math.round(v); // no float residue mid-roll
 
       ctx.save();
       ctx.globalAlpha = k;
-      const x = 14 * S - (1 - k) * 30 * S;
-      ctx.font = `600 ${11 * S}px ${FONT}`;
-      const unitW = ctx.measureText(this.unit.label).width;
-      const iconW = 22 * S;
-      const w = pad + iconW + 6 * S + tr.digits * cellW + 6 * S + unitW + pad;
-      maxW = Math.max(maxW, w);
+      // rows are left-aligned in their column normally and centred in the closing summary;
+      // the first column slides in from the left edge
+      const x = x0 - (col === 0 ? (1 - k) * 30 * S : 0) + (colW - w) / 2 * (L.center || 0);
       this._roundRect(x, y, w, rowH, 8 * S);
       ctx.fillStyle = 'rgba(22,22,22,0.62)';
       ctx.fill();
@@ -1050,19 +1180,22 @@ export class TripAnimator {
         ctx.restore();
       }
       ctx.textAlign = 'left';
-      ctx.font = `600 ${11 * S}px ${FONT}`;
+      ctx.font = `600 ${14 * S}px ${FONT}`;
       ctx.fillStyle = 'rgba(255,255,255,0.8)';
       ctx.fillText(this.unit.label, dx0 + tr.digits * cellW + 6 * S, y + rowH / 2 + 1 * S);
       ctx.restore();
-      y += (rowH + gap) * k;
     }
-    return { x: 14 * S, y: top, w: maxW, h: stackH };
   }
 
-  /** Top strip: flags of newly visited countries grouped by continent, plus a counter. */
-  _drawFlagStrip(t) {
+  /**
+   * Top strip: flags of newly visited countries grouped by continent, plus a counter.
+   * Positions are in strip-local units (before the strip's own scale): the counter centre,
+   * each continent label's left edge and each flag's centre, all relative to the top of
+   * their line. `nat` is the normal one-line arrangement.
+   */
+  _stripLayout(t) {
     const P = this.plan;
-    const S = this.S;
+    const S = this.S * STRIP_K;
     const ctx = this.ctx;
     const shown = P.visits.filter((v) => t >= v.t);
     if (!shown.length) return null;
@@ -1071,6 +1204,7 @@ export class TripAnimator {
     const fGap = 5 * S;
     const gGap = 16 * S;
     const labelSize = 9.5 * S;
+    const lineStep = 58 * S; // distance between lines when wrapped
     ctx.save();
 
     // groups in order of first visit to each continent
@@ -1093,66 +1227,143 @@ export class TripAnimator {
     ctx.font = `600 ${9.5 * S}px ${FONT}`;
     const word = n === 1 ? 'COUNTRY' : 'COUNTRIES';
     const counterW = Math.max(numW, ctx.measureText(word).width + word.length * 0.8 * S);
+    ctx.restore();
 
     const pad = 12 * S;
-    const innerW = counterW + gGap + groups.reduce((x, g) => x + g.w, 0) + gGap * (groups.length - 1);
     const h = 68 * S;
-    const fullW = innerW + pad * 2;
-    const k = Math.min(1, (this.width - 20 * S) / fullW); // shrink to fit if many flags
-    const w = fullW * k;
+    // one-line arrangement
+    let x = pad + counterW + gGap;
+    const nat = { counter: { x: pad + counterW / 2, y: 0 }, labels: [], flags: [] };
+    for (const g of groups) {
+      nat.labels.push({ x, y: 0 });
+      g.items.forEach((v, i) => nat.flags.push({ x: x + i * (flag + fGap) + flag / 2, y: 0 }));
+      x += g.w + gGap;
+    }
+    nat.w = x - gGap + pad;
+    nat.h = h;
+
+    const k = Math.min(1, (this.width - 20 * S) / nat.w); // shrink to fit if many flags
+    const w = nat.w * k;
     const x0 = (this.width - w) / 2;
     const y0 = 12 * S;
-    const appear = easeOut(clamp((t - shown[0].t) / 0.4, 0, 1));
-    ctx.globalAlpha = appear;
-    ctx.translate(x0, y0 - (1 - appear) * 20 * S);
-    ctx.scale(k, k);
+    return {
+      S, shown, flag, fGap, gGap, labelSize, lineStep, groups, n, word, counterW, pad, h, nat, k, x0, y0,
+      rect: { x: x0, y: y0, w, h: h * k },
+    };
+  }
 
-    this._roundRect(0, 0, fullW, h, 10 * S);
+  /**
+   * The strip re-flowed to be at most maxW wide (strip-local units): the counter stays on the
+   * left, centred vertically, and the continent groups wrap onto extra lines to its right.
+   * A group too long for one line continues on the next (its label shows once).
+   */
+  _stripWrap(L, maxW) {
+    const { flag, fGap, gGap, pad, counterW, groups, h, lineStep } = L;
+    if (L.nat.w <= maxW) return L.nat;
+    const x0 = pad + counterW + gGap;
+    const lineMax = Math.max(maxW - x0 - pad, Math.max(flag, ...groups.map((g) => g.labelW)));
+    const out = { labels: [], flags: [] };
+    let x = 0;
+    let line = 0;
+    let used = 0; // widest line
+    for (const g of groups) {
+      if (x > 0 && x + gGap + g.w > lineMax) { line++; x = 0; } // whole group to the next line
+      else if (x > 0) x += gGap;
+      const labelLine = line;
+      out.labels.push({ x: x0 + x, y: line * lineStep });
+      const labelEnd = x + g.labelW;
+      let fx = x;
+      g.items.forEach((v, i) => {
+        if (i > 0 && fx + flag > lineMax) { line++; fx = 0; } // group continues on the next line
+        out.flags.push({ x: x0 + fx + flag / 2, y: line * lineStep });
+        fx += flag + fGap;
+      });
+      x = line === labelLine ? Math.max(labelEnd, fx - fGap) : fx - fGap;
+      used = Math.max(used, x, labelEnd);
+    }
+    out.h = h + line * lineStep;
+    out.w = x0 + used + pad;
+    out.counter = { x: pad + counterW / 2, y: (out.h - h) / 2 };
+    return out;
+  }
+
+  /**
+   * Draw the strip. In the closing summary every piece glides in screen space from its place in
+   * the one-line strip to its place in the wrapped, enlarged one, so nothing leaves the frame.
+   */
+  _drawFlagStrip(t, L, target) {
+    const ctx = this.ctx;
+    const { S, shown, flag, labelSize, groups, n, word, nat, k, x0, y0 } = L;
+    const u = target ? target.u : 0;
+    const to = target ? target.wrap : nat;
+    const appear = easeOut(clamp((t - shown[0].t) / 0.4, 0, 1));
+    const ay = y0 - (1 - appear) * 20 * S;
+    const tx = target ? target.x : x0;
+    const ty = target ? target.y : ay;
+    const ks = target ? target.s : k;
+    const sc = lerp(k, ks, u);
+    // screen position of a strip-local point, blended between the two layouts
+    const at = (a, b) => ({ x: lerp(x0 + a.x * k, tx + b.x * ks, u), y: lerp(ay + a.y * k, ty + b.y * ks, u) });
+
+    ctx.save();
+    ctx.globalAlpha = appear;
+    const bx = lerp(x0, tx, u);
+    const by = lerp(ay, ty, u);
+    this._roundRect(bx, by, lerp(nat.w * k, to.w * ks, u), lerp(nat.h * k, to.h * ks, u), 10 * S * sc);
     ctx.fillStyle = 'rgba(22,22,22,0.62)';
     ctx.fill();
 
     // counter (pops when it changes)
+    const c = at(nat.counter, to.counter);
     const lastT = shown[shown.length - 1].t;
     const pop = 1 + 0.25 * Math.sin(Math.PI * clamp((t - lastT) / 0.35, 0, 1));
-    let x = pad;
-    ctx.fillStyle = '#fff';
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     ctx.save();
-    ctx.translate(x + counterW / 2, 28 * S);
+    ctx.translate(c.x, c.y);
+    ctx.scale(sc, sc);
+    ctx.save();
+    ctx.translate(0, 28 * S);
     ctx.scale(pop, pop);
+    ctx.fillStyle = '#fff';
     ctx.font = `800 ${24 * S}px ${FONT}`;
     ctx.fillText(String(n), 0, 0);
     ctx.restore();
     ctx.font = `600 ${9.5 * S}px ${FONT}`;
     ctx.fillStyle = 'rgba(255,255,255,0.7)';
     if ('letterSpacing' in ctx) ctx.letterSpacing = `${0.8 * S}px`;
-    ctx.fillText(word, x + counterW / 2, 51 * S);
-    x += counterW + gGap;
+    ctx.fillText(word, 0, 51 * S);
+    ctx.restore();
 
-    for (const g of groups) {
+    let fi = 0;
+    groups.forEach((g, gi) => {
+      const lp = at(nat.labels[gi], to.labels[gi]);
+      ctx.save();
+      ctx.translate(lp.x, lp.y);
+      ctx.scale(sc, sc);
       ctx.textAlign = 'left';
       ctx.font = `700 ${labelSize}px ${FONT}`;
       ctx.fillStyle = 'rgba(255,255,255,0.65)';
-      ctx.fillText(g.label, x, 15 * S);
-      if ('letterSpacing' in ctx) ctx.letterSpacing = '0px';
-      let fx = x;
+      if ('letterSpacing' in ctx) ctx.letterSpacing = `${0.8 * S}px`;
+      ctx.fillText(g.label, 0, 15 * S);
+      ctx.restore();
       for (const v of g.items) {
+        const fp = at(nat.flags[fi], to.flags[fi]);
+        fi++;
         const s = easeOutBack(clamp((t - v.t) / 0.45, 0, 1));
         ctx.save();
-        ctx.translate(fx + flag / 2, 44 * S);
+        ctx.translate(fp.x, fp.y);
+        ctx.scale(sc, sc);
+        ctx.translate(0, 44 * S);
         ctx.scale(s, s);
         ctx.textAlign = 'center';
         ctx.font = `${flag * 1.1}px ${FONT}`;
+        ctx.fillStyle = '#fff';
         ctx.fillText(v.flag, 0, 0);
         ctx.restore();
-        fx += flag + fGap;
       }
-      if ('letterSpacing' in ctx) ctx.letterSpacing = `${0.8 * S}px`;
-      x += g.w + gGap;
-    }
+    });
     ctx.restore();
-    return { x: x0, y: y0, w, h: h * k };
   }
 
   _drawVehicle(leg, s) {
@@ -1250,7 +1461,7 @@ export class TripAnimator {
     const H = this.height;
     const S = this.S;
     const margin = 18 * S;
-    const top = 92 * S; // flag strip
+    const top = (24 + 68 * STRIP_K) * S; // below the flag strip
     const lab = this._bigLabelSize(st);
     const frame = 9 * S;
     // Side: location at 28% across; photos to its right, clear of the label above the dot.
@@ -1262,6 +1473,13 @@ export class TripAnimator {
     const below = { mode: 'below', dot: belowDot, x0: margin, x1: W - margin, y0: belowDot.y + 34 * S, y1: H - 72 * S };
     const fitIn = (R, img) => Math.min((R.x1 - R.x0 - 2 * frame) / img.width, (R.y1 - R.y0 - 2 * frame) / img.height);
     const area = (R) => st.images.reduce((a, img) => a + Math.max(0, fitIn(R, img)) ** 2 * img.width * img.height, 0);
+    // keep photos clear of the odometers on screen while this stop's photos are up
+    const odo = this._odoLayout(st.photoT0 + st.images.length * this.plan.photoTime);
+    if (odo) {
+      const o = odo.rect;
+      if (o.x + o.w + margin > side.x0) side.y1 = Math.min(side.y1, o.y - margin);
+      below.y1 = Math.min(below.y1, o.y - margin);
+    }
     const R = area(side) >= area(below) ? side : below;
     R.key = key;
     R.frame = frame;
@@ -1343,7 +1561,7 @@ export class TripAnimator {
   }
 
   _bigLabelSize(stop) {
-    const S = this.S;
+    const S = this.S * LABEL_K;
     const ctx = this.ctx;
     ctx.save();
     ctx.font = `700 ${26 * S}px ${FONT}`;
@@ -1358,7 +1576,7 @@ export class TripAnimator {
   }
 
   _drawBigLabel(p, stop, alpha) {
-    const S = this.S;
+    const S = this.S * LABEL_K;
     const ctx = this.ctx;
     const titleSize = 26 * S;
     const subSize = 17 * S;
@@ -1409,7 +1627,7 @@ export class TripAnimator {
   }
 
   _drawSmallLabel(p, stop, alpha, rects) {
-    const S = this.S;
+    const S = this.S * LABEL_K;
     const ctx = this.ctx;
     const size = 13.5 * S;
     const text = stop.title;
