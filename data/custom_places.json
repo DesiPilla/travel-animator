@@ -134,5 +134,21 @@
     "lat": 21.3000,
     "lon": -12.9667,
     "aliases": ["Choum Village", "Shoum"]
+  },
+  {
+    "name": "Monteverde",
+    "region": "Puntarenas",
+    "cc": "CR",
+    "lat": 10.3150,
+    "lon": -84.8230,
+    "aliases": ["Santa Elena de Monteverde", "Monteverde Cloud Forest", "Monteverde Cloud Forest Reserve"]
+  },
+  {
+    "name": "La Fortuna",
+    "region": "San Carlos, Alajuela",
+    "cc": "CR",
+    "lat": 10.4679,
+    "lon": -84.6427,
+    "aliases": ["La Fortuna de San Carlos", "Fortuna de San Carlos", "Arenal Volcano"]
   }
 ]
